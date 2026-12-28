@@ -76,6 +76,7 @@ describe('useHassHistory', () => {
 			'sensor.outdoor_temp': [
 				{ timestamp: expect.any(Number), value: 71 },
 				{ timestamp: recentTimestamp * 1000, value: 72.5 },
+				{ timestamp: (recentTimestamp + 30) * 1000, value: null },
 			],
 			'sensor.uv_index': [{ timestamp: recentTimestamp * 1000, value: 4 }],
 		});
@@ -246,6 +247,55 @@ describe('useHassHistory', () => {
 		expect(screen.getByTestId('history').textContent).toBe(before);
 	});
 
+	it('breaks the graph on reconnect until the recorder supplies the missing interval', async () => {
+		vi.useFakeTimers();
+		const id = ENTITY_IDS[0];
+		const initial = Date.now();
+		const { connection, listeners } = createConnection({
+			[id]: [{ s: '70', lu: initial / 1000 - 600 }],
+		});
+		const entities = { [id]: { state: '71' } };
+		const { rerender } = renderProbe({ connection, entities });
+		const points = () =>
+			JSON.parse(screen.getByTestId('history').textContent)[id];
+		await act(async () => {
+			await Promise.resolve();
+		});
+		act(() => {
+			vi.advanceTimersByTime(60000);
+		});
+		rerender(
+			<EntitiesContext.Provider value={{ connection: null, entities }}>
+				<HookProbe />
+			</EntitiesContext.Provider>,
+		);
+		act(() => {
+			vi.advanceTimersByTime(3600000);
+		});
+		connection.sendMessagePromise.mockRejectedValueOnce(
+			new Error('Recorder down'),
+		);
+		const fresh = { [id]: { state: '73' } };
+		rerender(
+			<EntitiesContext.Provider value={{ connection, entities: fresh }}>
+				<HookProbe />
+			</EntitiesContext.Provider>,
+		);
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(points().map((p) => p.value)).toEqual([70, 71, null, 73]);
+		connection.sendMessagePromise.mockResolvedValueOnce({
+			[id]: [
+				{ s: '70', lu: initial / 1000 - 600 },
+				{ s: '72', lu: initial / 1000 + 1800 },
+			],
+		});
+		await act(async () => {
+			await listeners.get('ready')();
+		});
+		expect(points().map((p) => p.value)).toEqual([70, 72, 73]);
+	});
 	it('carries a stable value across the rolling 24-hour boundary', async () => {
 		vi.useFakeTimers();
 		vi.setSystemTime(new Date('2026-07-14T16:00:00.000Z'));

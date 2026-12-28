@@ -58,3 +58,77 @@ export const smoothHistoryPoints = (points = [], windowSize = 7) => {
 };
 
 export default averageHistoryPoints;
+
+export const DAY_MS = 24 * 60 * MINUTE_IN_MS;
+
+// A null state separates runs of valid samples. Never average across it.
+export const createTrend = (points, end, transform = (values) => values) => {
+	const start = end - DAY_MS;
+	const segments = [];
+	let run = [];
+	let low = Infinity;
+	let high = -Infinity;
+	let hasGap = false;
+	const flush = () => {
+		if (run.length > 1) {
+			segments.push(transform(run));
+		}
+		run = [];
+	};
+	points.forEach(({ timestamp, value }, index) => {
+		if (!Number.isFinite(timestamp) || timestamp > end) return;
+		if (timestamp < start && points[index + 1]?.timestamp <= start) return;
+		if (!Number.isFinite(value)) {
+			hasGap = true;
+			flush();
+			return;
+		}
+		low = Math.min(low, value);
+		high = Math.max(high, value);
+		run.push({ timestamp: Math.max(timestamp, start), value });
+	});
+	const hasEndpoint = run.length > 1;
+	flush();
+	const partial =
+		segments.length !== 1 || segments[0][0].timestamp > start || hasGap;
+	if (!segments.length) return undefined;
+	return {
+		segments,
+		start,
+		end,
+		low,
+		high,
+		partial,
+		hasEndpoint,
+		span: high - low,
+	};
+};
+
+const windAverages = (run) => {
+	const averaged = averageHistoryPoints(run);
+	return [run[0], ...averaged.slice(1, -1), run[run.length - 1]];
+};
+
+export const dashboardTrends = (history, end, classic) => {
+	const trends = Object.fromEntries(
+		Object.entries(history).map(([id, points]) => {
+			let transform;
+			if (id === 'sensor.wind_avg') transform = windAverages;
+			if (
+				classic &&
+				['sensor.outdoor_temp', 'sensor.main_floor_temp'].includes(id)
+			) {
+				transform = (run) => smoothHistoryPoints(run, 15);
+			}
+			return [id, createTrend(points, end, transform)];
+		}),
+	);
+	if (!classic) {
+		const outdoor = trends['sensor.outdoor_temp'];
+		const indoor = trends['sensor.main_floor_temp'];
+		const span = Math.max(10, outdoor?.span || 0, indoor?.span || 0);
+		if (outdoor) outdoor.span = span;
+		if (indoor) indoor.span = span;
+	}
+	return trends;
+};

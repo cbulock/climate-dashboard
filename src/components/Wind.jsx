@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import styled from 'styled-components';
 import PropTypes from 'prop-types';
 
@@ -7,8 +6,7 @@ import { faCaretUp } from '@fortawesome/free-solid-svg-icons';
 
 import useHassState from '../hooks/useHassState';
 import { reading } from '../lib/sensors';
-import averageHistoryPoints from '../lib/history';
-import Sparkline from './ui/Sparkline';
+import Sparkline, { trendType } from './ui/Sparkline';
 import {
 	HiddenText,
 	Panel,
@@ -236,29 +234,87 @@ const bearings = [
 	'Northwest',
 ];
 
-const Wind = ({ history }) => {
-	const speed = useHassState('sensor.wind_avg');
+const WindHeader = styled.div`
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.2rem;
+	flex-wrap: wrap;
+	color: var(--accent-cyan);
+	font-weight: 700;
+	font-size: clamp(0.95rem, 3.25vw, 1.35rem);
+`;
+const UpdatedInner = styled(PanelInner)`
+	gap: 0.35rem;
+	${PanelTitle} {
+		font-size: clamp(1.05rem, 3.7vw, 1.45rem);
+	}
+	${WindSparkline} {
+		inset: auto auto 20% 28%;
+		width: 44%;
+		height: 7%;
+	}
+	${CenterReadout} {
+		top: 46%;
+	}
+	${SpeedLabel} {
+		font-size: clamp(0.7rem, 6cqi, 1rem);
+		font-weight: 700;
+		color: var(--text-secondary);
+	}
+	${Circle},${TickMask} {
+		background: #0a182a;
+	}
+	${DirectionTicks} {
+		background: repeating-conic-gradient(
+			#465975 0deg 1deg,
+			transparent 1deg 7.5deg
+		);
+		border-radius: 50%;
+	}
+	${TickMask} {
+		width: 91%;
+		height: 91%;
+	}
+	${DirectionLabel} {
+		color: var(--text-secondary);
+	}
+	${Caret} {
+		font-size: 14cqi;
+	}
+	@media (max-width: 32rem) {
+		padding: 0.75rem;
+	}
+`;
+const Wind = ({ trend, classic }) => {
+	const Body = classic ? PanelInner : UpdatedInner;
+	const speed = useHassState('sensor.wind_avg', false);
 	const direction = useHassState('sensor.wind_direction');
 	const hasDirection =
 		Number.isFinite(direction) && direction >= 0 && direction <= 360;
-	const averagedHistory = useMemo(
-		() => averageHistoryPoints(history, 15),
-		[history],
-	);
+	const calm = !classic && speed === 0;
+	const bearing = bearings[Math.round(direction / 45) % 8];
+	const speedLabel =
+		!classic && speed > 0 && speed < 0.5 ? '<1' : reading(speed);
 
 	return (
 		<Wrapper>
-			<PanelInner>
-				<div>
+			<Body>
+				<WindHeader>
 					<PanelTitle id="wind-heading">Wind</PanelTitle>
-				</div>
+					{!classic && hasDirection && !calm && (
+						<span aria-hidden="true">{bearing}</span>
+					)}
+				</WindHeader>
 				<WindBody>
 					<CircleWrapper>
-						<HiddenText>
-							{hasDirection
-								? `Wind direction: ${bearings[Math.round(direction / 45) % 8]}, ${direction}°`
-								: 'Wind direction unavailable'}
-						</HiddenText>
+						{!calm && (
+							<HiddenText>
+								{hasDirection
+									? `Wind direction: ${bearing}, ${direction}°`
+									: 'Wind direction unavailable'}
+							</HiddenText>
+						)}
 						<North aria-hidden="true">N</North>
 						<South aria-hidden="true">S</South>
 						<East aria-hidden="true">E</East>
@@ -273,38 +329,32 @@ const Wind = ({ history }) => {
 							</DirectionTicks>
 							<TickMask />
 							<WindSparkline
-								points={averagedHistory}
+								trend={trend}
+								highlight={!classic}
 								color="var(--accent-cyan)"
 								opacity={0.09}
 							/>
-							{hasDirection && (
+							{hasDirection && !calm && (
 								<CaretWrapper style={{ '--direction': `${direction}deg` }}>
 									<Caret icon={faCaretUp} />
 								</CaretWrapper>
 							)}
 							<CenterReadout>
-								<Speed>{reading(speed)}</Speed>
-								{Number.isFinite(speed) && <SpeedLabel>MPH</SpeedLabel>}
+								<Speed style={calm ? { fontSize: '15cqi' } : undefined}>
+									{calm ? 'Calm' : speedLabel}
+								</Speed>
+								{Number.isFinite(speed) && !calm && (
+									<SpeedLabel>MPH</SpeedLabel>
+								)}
 							</CenterReadout>
 						</DialFace>
 					</CircleWrapper>
 				</WindBody>
-			</PanelInner>
+			</Body>
 		</Wrapper>
 	);
 };
 
-Wind.propTypes = {
-	history: PropTypes.arrayOf(
-		PropTypes.shape({
-			timestamp: PropTypes.number.isRequired,
-			value: PropTypes.number.isRequired,
-		}),
-	),
-};
-
-Wind.defaultProps = {
-	history: [],
-};
-
+Wind.propTypes = { trend: trendType, classic: PropTypes.bool.isRequired };
+Wind.defaultProps = { trend: undefined };
 export default Wind;

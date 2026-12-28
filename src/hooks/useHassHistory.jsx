@@ -18,7 +18,7 @@ const normalizeHistory = (history, entityIds, cutoff) =>
 					const timestamp = Number(state.lu ?? state.lc) * 1000;
 					const value = numericState(state.s);
 
-					if (!Number.isFinite(timestamp) || !Number.isFinite(value)) {
+					if (!Number.isFinite(timestamp)) {
 						return;
 					}
 
@@ -56,11 +56,11 @@ const mergeHistoryResponse = (
 	Object.fromEntries(
 		entityIds
 			.map((entityId) => {
+				// A missing series cannot backfill a connection gap.
+				const restored =
+					normalizedHistory[entityId] || currentHistory[entityId] || [];
 				const uniquePoints = new Map(
-					(normalizedHistory[entityId] || []).map((point) => [
-						point.timestamp,
-						point,
-					]),
+					restored.map((point) => [point.timestamp, point]),
 				);
 
 				(currentHistory[entityId] || [])
@@ -74,7 +74,7 @@ const mergeHistoryResponse = (
 				);
 
 				if (
-					Number.isFinite(currentValue) &&
+					entity &&
 					(!Number.isFinite(currentTimestamp) || currentTimestamp <= requestEnd)
 				) {
 					uniquePoints.set(requestEnd, {
@@ -92,26 +92,55 @@ const mergeHistoryResponse = (
 			.filter(([, points]) => points.length > 0),
 	);
 
-const appendLiveStates = (history, entities, entityIds, cutoff, previous) => {
+const appendLiveStates = (
+	history,
+	entities,
+	entityIds,
+	cutoff,
+	previous,
+	disconnectedAt,
+) => {
 	let changed = false;
 	const nextHistory = { ...history };
 
 	entityIds.forEach((entityId) => {
 		const entity = entities[entityId];
-		if (entity === previous?.[entityId]) return;
-		const timestamp = Date.parse(entity?.last_updated || entity?.last_changed);
+		if (!disconnectedAt && entity === previous?.[entityId]) return;
+		const timestamp = disconnectedAt
+			? Date.now()
+			: Date.parse(entity?.last_updated || entity?.last_changed) || Date.now();
 		const value = numericState(entity?.state);
 
-		if (!Number.isFinite(timestamp) || !Number.isFinite(value)) return;
+		if (!entity && !history[entityId]) return;
 		if (timestamp < cutoff) return;
 
 		const currentPoints = history[entityId] || [];
+		// Keep one earlier state to anchor the left edge as the window advances.
 		const retainedPoints = currentPoints.filter(
-			(point) => point.timestamp >= cutoff && point.timestamp !== timestamp,
+			(point, index) =>
+				point.timestamp !== timestamp &&
+				(point.timestamp >= cutoff ||
+					!currentPoints[index + 1] ||
+					currentPoints[index + 1].timestamp > cutoff),
 		);
 		const lastPoint = currentPoints[currentPoints.length - 1];
+		if (
+			disconnectedAt &&
+			lastPoint &&
+			lastPoint.timestamp < timestamp &&
+			disconnectedAt < timestamp
+		) {
+			retainedPoints.push({
+				timestamp: Math.max(
+					disconnectedAt,
+					(lastPoint.timestamp + timestamp) / 2,
+				),
+				value: null,
+			});
+		}
 
 		if (
+			!disconnectedAt &&
 			lastPoint?.timestamp === timestamp &&
 			lastPoint?.value === value &&
 			retainedPoints.length === currentPoints.length - 1
@@ -179,6 +208,7 @@ const useHassHistory = (entityIds, hours = 24) => {
 	const { connection, entities } = useContext(EntitiesContext);
 	const [history, setHistory] = useState({});
 	const entitiesRef = useRef();
+	const offlineSince = useRef();
 	const windowLength = hours * HOUR_IN_MS;
 
 	useEffect(() => {
@@ -236,14 +266,28 @@ const useHassHistory = (entityIds, hours = 24) => {
 	}, [connection, entityIds, windowLength]);
 
 	useEffect(() => {
+		if (!connection) {
+			if (entitiesRef.current && !offlineSince.current)
+				offlineSince.current = Date.now();
+			return;
+		}
+		const disconnectedAt = offlineSince.current;
+		offlineSince.current = undefined;
 		const previous = entitiesRef.current;
 		entitiesRef.current = entities;
 		const cutoff = Date.now() - windowLength;
 
 		setHistory((current) =>
-			appendLiveStates(current, entities, entityIds, cutoff, previous),
+			appendLiveStates(
+				current,
+				entities,
+				entityIds,
+				cutoff,
+				previous,
+				disconnectedAt,
+			),
 		);
-	}, [entities, entityIds, windowLength]);
+	}, [connection, entities, entityIds, windowLength]);
 
 	useEffect(() => {
 		if (!connection) return undefined;

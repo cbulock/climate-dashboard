@@ -12,45 +12,23 @@ const Svg = styled.svg`
 	pointer-events: none;
 `;
 
-const normalizePoints = (points = []) => {
-	const sortedPoints = points
-		.map(({ timestamp, value }) => ({
-			timestamp: Number(timestamp),
-			value: Number(value),
-		}))
-		.filter(
-			({ timestamp, value }) =>
-				Number.isFinite(timestamp) && Number.isFinite(value),
-		)
-		.sort((left, right) => left.timestamp - right.timestamp);
-	const validPoints = Array.from(
-		sortedPoints
-			.reduce((uniquePoints, point) => {
-				uniquePoints.set(point.timestamp, point);
-				return uniquePoints;
-			}, new Map())
-			.values(),
-	);
-
-	if (validPoints.length === 0) return [];
-
-	const timestamps = validPoints.map(({ timestamp }) => timestamp);
-	const values = validPoints.map(({ value }) => value);
-	const minTimestamp = Math.min(...timestamps);
-	const maxTimestamp = Math.max(...timestamps);
-	const minValue = Math.min(...values);
-	const maxValue = Math.max(...values);
-	const timestampRange = maxTimestamp - minTimestamp;
-	const valueRange = maxValue - minValue;
-
-	return validPoints.map(({ timestamp, value }, index) => ({
-		x:
-			timestampRange === 0
-				? (index / Math.max(validPoints.length - 1, 1)) * 100
-				: ((timestamp - minTimestamp) / timestampRange) * 100,
-		y: valueRange === 0 ? 50 : 90 - ((value - minValue) / valueRange) * 80,
-	}));
-};
+export const trendType = PropTypes.shape({
+	segments: PropTypes.arrayOf(
+		PropTypes.arrayOf(
+			PropTypes.shape({
+				timestamp: PropTypes.number.isRequired,
+				value: PropTypes.number.isRequired,
+			}),
+		),
+	).isRequired,
+	start: PropTypes.number.isRequired,
+	end: PropTypes.number.isRequired,
+	low: PropTypes.number.isRequired,
+	high: PropTypes.number.isRequired,
+	span: PropTypes.number.isRequired,
+	partial: PropTypes.bool.isRequired,
+	hasEndpoint: PropTypes.bool.isRequired,
+});
 
 const createSmoothPath = (points) => {
 	if (points.length === 2) {
@@ -106,18 +84,29 @@ const Sparkline = ({
 	className,
 	color = 'var(--accent-cyan)',
 	opacity = 0.22,
-	points = [],
+	trend,
+	highlight = false,
 }) => {
 	const gradientId = `sparkline-fill-${useId().replace(/:/g, '')}`;
-	const normalizedPoints = normalizePoints(points);
-
-	if (normalizedPoints.length < 2) return null;
-
-	const linePath = createSmoothPath(normalizedPoints);
-	const firstPoint = normalizedPoints[0];
-	const lastPoint = normalizedPoints[normalizedPoints.length - 1];
-	const areaPath = `${linePath} L ${lastPoint.x},110 L ${firstPoint.x},110 Z`;
-
+	if (!trend?.segments.length) return null;
+	const { segments, start, end, low, high, span } = trend;
+	const center = (low + high) / 2;
+	const paths = segments.map((segment) => {
+		const normalized = segment.map(({ timestamp, value }) => ({
+			x: (100 * (timestamp - start)) / (end - start),
+			y: span === 0 ? 50 : 50 - (80 * (value - center)) / span,
+		}));
+		const path = createSmoothPath(normalized);
+		const last = normalized[normalized.length - 1];
+		return {
+			last,
+			path,
+			area: `${path} L ${last.x},110 L ${normalized[0].x},110 Z`,
+		};
+	});
+	const linePath = paths.map((p) => p.path).join(' ');
+	const areaPath = paths.map((p) => p.area).join(' ');
+	const { last } = paths[paths.length - 1];
 	return (
 		<Svg
 			className={className}
@@ -133,7 +122,11 @@ const Sparkline = ({
 						stopColor={color}
 						stopOpacity={Math.min(opacity + 0.04, 0.22)}
 					/>
-					<stop offset="100%" stopColor={color} stopOpacity="0.02" />
+					<stop
+						offset="100%"
+						stopColor={color}
+						stopOpacity={highlight ? 0 : 0.02}
+					/>
 				</linearGradient>
 			</defs>
 			<path d={areaPath} fill={`url(#${gradientId})`} stroke="none" />
@@ -141,12 +134,22 @@ const Sparkline = ({
 				d={linePath}
 				fill="none"
 				stroke={color}
-				strokeOpacity={opacity}
-				strokeWidth="1.5"
+				strokeOpacity={highlight ? 1 : opacity}
+				strokeWidth={highlight ? 3 : 1.5}
 				strokeLinecap="round"
 				strokeLinejoin="round"
 				vectorEffect="non-scaling-stroke"
 			/>
+			{highlight && trend.hasEndpoint && (
+				<path
+					d={`M ${last.x},${last.y} l 0.001,0`}
+					fill="none"
+					stroke={color}
+					strokeWidth="8"
+					strokeLinecap="round"
+					vectorEffect="non-scaling-stroke"
+				/>
+			)}
 		</Svg>
 	);
 };
@@ -155,19 +158,16 @@ Sparkline.propTypes = {
 	className: PropTypes.string,
 	color: PropTypes.string,
 	opacity: PropTypes.number,
-	points: PropTypes.arrayOf(
-		PropTypes.shape({
-			timestamp: PropTypes.number.isRequired,
-			value: PropTypes.number.isRequired,
-		}),
-	),
+	trend: trendType,
+	highlight: PropTypes.bool,
 };
 
 Sparkline.defaultProps = {
 	className: undefined,
 	color: undefined,
 	opacity: undefined,
-	points: undefined,
+	trend: undefined,
+	highlight: false,
 };
 
 export default memo(Sparkline);

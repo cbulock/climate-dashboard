@@ -5,7 +5,7 @@ import useHassState from '../hooks/useHassState';
 import getUvRisk from '../lib/uv';
 import { reading } from '../lib/sensors';
 import { Panel, PanelInner, Warning } from './ui/PanelPrimitives';
-import Sparkline from './ui/Sparkline';
+import Sparkline, { trendType } from './ui/Sparkline';
 
 const UV_WARNING_STYLES = {
 	high: {
@@ -169,13 +169,95 @@ const UvSparkline = styled(Sparkline)`
 	z-index: 0;
 `;
 
-const SecondaryMetrics = ({ history }) => {
+const UpdatedWrapper = styled(Wrapper)`
+	background: none;
+	border: none;
+	box-shadow: none;
+	backdrop-filter: none;
+	overflow: visible;
+	border-radius: 0;
+	${Inner} {
+		padding: 0;
+	}
+	${Metric} {
+		padding: 0.65rem 1.1rem 0.5rem;
+		border-radius: var(--radius-xl);
+		background: linear-gradient(180deg, #162337, #0e1b2c);
+		display: grid;
+		grid-template-rows: 1fr 22%;
+		grid-template-columns: minmax(0, 1fr);
+		row-gap: 0.25rem;
+	}
+	${Metric}[data-heat-warning=true],${Metric}[data-uv-risk="very-high"] {
+		background: #231e2a;
+	}
+	${MetricContent} {
+		grid-row: 1;
+		display: grid;
+		grid-template-columns: auto 1fr;
+		grid-template-rows: auto 1fr;
+		align-items: center;
+		gap: 0 0.9rem;
+	}
+	${LabelGroup} {
+		display: contents;
+	}
+	${Label} {
+		grid-row: 1;
+		grid-column: 1/-1;
+		font-size: clamp(1rem, 3.5vw, 1.4rem);
+	}
+	${Value} {
+		grid-row: 2;
+		grid-column: 1;
+		align-self: center;
+		font-size: clamp(2rem, 7.6vw, 3.25rem);
+	}
+	${UvWarning}, ${Warning} {
+		grid-row: 2;
+		grid-column: 2;
+		align-self: center;
+		font-size: clamp(0.85rem, 3.5vw, 1.35rem);
+		letter-spacing: 0;
+		line-height: 1.1;
+		text-transform: none;
+		padding: 0;
+		background: none;
+		border: none;
+	}
+	${PondSparkline},${UvSparkline} {
+		position: relative;
+		grid-row: 2;
+		grid-column: 1;
+	}
+	@media (max-width: 32rem), (max-height: 48rem) {
+		${Metric} {
+			padding: 0.4rem 0.75rem;
+		}
+		${MetricContent} {
+			gap: 0 0.5rem;
+		}
+		${Label} {
+			font-size: 1rem;
+		}
+		${Value} {
+			font-size: 1.85rem;
+		}
+		${Warning}, ${UvWarning} {
+			font-size: 0.85rem;
+		}
+	}
+`;
+const SecondaryMetrics = ({ trends, classic }) => {
+	const Container = classic ? Wrapper : UpdatedWrapper;
 	const pondTempRaw = useHassState('sensor.pond_temp', false);
 	const uvIndex = useHassState('sensor.uv_index');
 	const uvRisk = getUvRisk(uvIndex);
+	const pondWarning =
+		Math.round(pondTempRaw) === 90 ? `High · ${pondTempRaw}°` : 'High';
 
 	return (
-		<Wrapper>
+		<Container>
 			<Inner>
 				<MetricGrid>
 					<PondMetric
@@ -183,14 +265,19 @@ const SecondaryMetrics = ({ history }) => {
 						data-heat-warning={pondTempRaw > 90 ? 'true' : 'false'}
 					>
 						<PondSparkline
-							points={history['sensor.pond_temp']}
+							highlight={!classic}
+							trend={trends['sensor.pond_temp']}
 							color="var(--accent-cyan)"
 							opacity={0.18}
 						/>
 						<MetricContent>
 							<LabelGroup>
 								<Label>Pond</Label>
-								{pondTempRaw > 90 && <Warning>High temperature</Warning>}
+								{pondTempRaw > 90 && (
+									<Warning>
+										{classic ? 'High temperature' : pondWarning}
+									</Warning>
+								)}
 							</LabelGroup>
 							<Value>{reading(pondTempRaw, '°')}</Value>
 						</MetricContent>
@@ -200,7 +287,8 @@ const SecondaryMetrics = ({ history }) => {
 						data-uv-risk={uvRisk?.level || 'normal'}
 					>
 						<UvSparkline
-							points={history['sensor.uv_index']}
+							highlight={!classic}
+							trend={trends['sensor.uv_index']}
 							color="var(--accent-amber)"
 							opacity={0.18}
 						/>
@@ -208,7 +296,9 @@ const SecondaryMetrics = ({ history }) => {
 							<LabelGroup>
 								<Label>UV index</Label>
 								{uvRisk && (
-									<UvWarning $level={uvRisk.level}>{uvRisk.label}</UvWarning>
+									<UvWarning $level={uvRisk.level}>
+										{classic ? uvRisk.label : uvRisk.label.replace(' UV', '')}
+									</UvWarning>
 								)}
 							</LabelGroup>
 							<Value>{reading(uvIndex)}</Value>
@@ -216,23 +306,12 @@ const SecondaryMetrics = ({ history }) => {
 					</UvMetric>
 				</MetricGrid>
 			</Inner>
-		</Wrapper>
+		</Container>
 	);
 };
 
 SecondaryMetrics.propTypes = {
-	history: PropTypes.objectOf(
-		PropTypes.arrayOf(
-			PropTypes.shape({
-				timestamp: PropTypes.number.isRequired,
-				value: PropTypes.number.isRequired,
-			}),
-		),
-	),
+	classic: PropTypes.bool.isRequired,
+	trends: PropTypes.objectOf(trendType).isRequired,
 };
-
-SecondaryMetrics.defaultProps = {
-	history: {},
-};
-
 export default SecondaryMetrics;

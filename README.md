@@ -38,6 +38,10 @@ npm test -- src/components/Dashboard.test.jsx
 
 ## Display behavior
 
+The updated layout is the default. Tap the sliders icon beside outdoor humidity and choose **Classic layout** to restore the previous design. Choose **Updated layout** to switch back. The choice is saved in the current browser. If storage is blocked, it lasts until reload. Switching layouts keeps the Home Assistant connection and history in place.
+
+The updated display shows low and high temperatures from the original readings. The outdoor and main floor graphs use the same vertical scale. All five graphs cover the last 24 hours and leave known gaps blank. “Partial” means the displayed range only covers available readings. With too little history to draw a line, the current reading remains visible.
+
 The default panel layout and optional hot tub row both fit the 600×1024 tablet. Wider landscape displays show the two climate panels side by side. Short screens can scroll. The Latin variable font is self-hosted in `public/fonts/` (Fontsource Noto Sans 6.0.1, SIL OFL).
 
 An em dash means a reading is missing or unavailable. During outages the display keeps the last readings and freezes the 24-hour trends. The connection notice shows the last received update when available. Network failures retry with exponential backoff up to 30 seconds. An authentication failure requires correcting the credentials and reloading. The connection notice clears on a fresh sensor snapshot.

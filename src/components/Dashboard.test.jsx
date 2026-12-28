@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import Dashboard from '../Dashboard';
@@ -28,30 +28,31 @@ const entities = {
 
 describe('Dashboard', () => {
 	beforeEach(() => {
+		localStorage.clear();
 		import.meta.env.VITE_ENABLE_HOT_TUB = undefined;
 	});
 
 	afterEach(() => {
 		delete import.meta.env.VITE_ENABLE_HOT_TUB;
+		vi.restoreAllMocks();
+		localStorage.clear();
 	});
 
 	it('renders the core climate dashboard without pool or hot tub panels by default', () => {
 		renderWithEntities(<Dashboard />, { entities });
 
 		expect(
-			screen.getByRole('heading', { name: 'Outdoor Climate' }),
+			screen.getByRole('heading', { name: 'Outside' }),
 		).toBeInTheDocument();
+		expect(screen.getByRole('region', { name: 'Outside' })).toBeInTheDocument();
 		expect(
-			screen.getByRole('region', { name: 'Outdoor Climate' }),
-		).toBeInTheDocument();
-		expect(
-			screen.getByRole('heading', { name: 'Main Floor Climate' }),
+			screen.getByRole('heading', { name: 'Main floor' }),
 		).toBeInTheDocument();
 		expect(screen.getByText(/58/)).toBeInTheDocument();
 		expect(
-			within(
-				screen.getByRole('region', { name: 'Main Floor Climate' }),
-			).getByText(/70/),
+			within(screen.getByRole('region', { name: 'Main floor' })).getByText(
+				/70/,
+			),
 		).toBeInTheDocument();
 		expect(screen.queryByText(/71/)).not.toBeInTheDocument();
 		expect(screen.queryByText(/101/)).not.toBeInTheDocument();
@@ -60,9 +61,9 @@ describe('Dashboard', () => {
 		).toBeInTheDocument();
 		expect(
 			within(screen.getByRole('region', { name: 'Home levels' }))
-				.getAllByText(/^(2|1|B)$/)
+				.getAllByText(/^(Upstairs|Main|Basement)$/)
 				.map(({ textContent }) => textContent),
-		).toEqual(['2', '1', 'B']);
+		).toEqual(['Upstairs', 'Main', 'Basement']);
 		expect(screen.getByRole('heading', { name: 'Wind' })).toBeInTheDocument();
 		expect(screen.getByText('MPH')).toBeInTheDocument();
 		expect(screen.getByText(/Wind direction: South, 180°/)).toBeInTheDocument();
@@ -75,12 +76,64 @@ describe('Dashboard', () => {
 		).toBeInTheDocument();
 		expect(screen.getByText(/64/)).toBeInTheDocument();
 		expect(screen.getByText('8')).toBeInTheDocument();
-		expect(screen.getByText('Very high UV')).toBeInTheDocument();
-		const uvCard = screen.getByText('Very high UV').closest('[data-uv-risk]');
+		expect(screen.getByText('Very high')).toBeInTheDocument();
+		const uvCard = screen.getByText('Very high').closest('[data-uv-risk]');
 
 		expect(uvCard).toHaveAttribute('data-uv-risk', 'very-high');
 	});
 
+	it('switches to the classic display and persists either choice across reloads', () => {
+		const mount = () => renderWithEntities(<Dashboard />, { entities });
+		const select = () =>
+			screen.getByRole('combobox', { name: 'Dashboard layout' });
+		const initial = mount();
+		expect(select()).toHaveValue('updated');
+		fireEvent.change(select(), { target: { value: 'classic' } });
+		expect(
+			screen.getByRole('region', { name: 'Outdoor Climate' }),
+		).toBeInTheDocument();
+		expect(
+			screen.getByRole('region', { name: 'Main Floor Climate' }),
+		).toHaveTextContent('70°');
+		expect(
+			within(screen.getByRole('region', { name: 'Home levels' })).getAllByText(
+				/^(2|1|B)$/,
+			),
+		).toHaveLength(3);
+		expect(screen.getByText('Very high UV')).toBeInTheDocument();
+		initial.unmount();
+		const restored = mount();
+		expect(select()).toHaveValue('classic');
+		fireEvent.change(select(), { target: { value: 'updated' } });
+		restored.unmount();
+		mount();
+		expect(select()).toHaveValue('updated');
+		expect(screen.getByText('South')).toBeInTheDocument();
+	});
+	it('allows switching even when browser storage is blocked', () => {
+		const blocked = () => {
+			throw new Error('storage blocked');
+		};
+		vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked);
+		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked);
+		renderWithEntities(<Dashboard />, { entities });
+		fireEvent.change(screen.getByRole('combobox'), {
+			target: { value: 'classic' },
+		});
+		expect(screen.getByText('Outdoor Climate')).toBeInTheDocument();
+	});
+	it.each([
+		['0', 'Calm'],
+		['0.3', '<1'],
+		['unknown', '—'],
+	])('distinguishes wind speed %s', (state, label) => {
+		renderWithEntities(<Dashboard />, {
+			entities: { ...entities, 'sensor.wind_avg': { state } },
+		});
+		expect(
+			within(screen.getByRole('region', { name: 'Wind' })).getByText(label),
+		).toBeInTheDocument();
+	});
 	it('shows the hot tub panel when the feature flag is enabled', () => {
 		import.meta.env.VITE_ENABLE_HOT_TUB = 'true';
 
@@ -124,13 +177,17 @@ describe('Dashboard', () => {
 			},
 		});
 
-		expect(screen.getAllByText('High temperature')).toHaveLength(3);
-		expect(
-			screen.getByRole('region', { name: 'Outdoor Climate' }),
-		).toHaveAttribute('data-heat-warning', 'true');
-		expect(
-			screen.getByRole('region', { name: 'Main Floor Climate' }),
-		).toHaveAttribute('data-heat-warning', 'true');
+		['100.1', '80.1', '90.1'].forEach((value) =>
+			expect(screen.getByText(`High · ${value}°`)).toBeInTheDocument(),
+		);
+		expect(screen.getByRole('region', { name: 'Outside' })).toHaveAttribute(
+			'data-heat-warning',
+			'true',
+		);
+		expect(screen.getByRole('region', { name: 'Main floor' })).toHaveAttribute(
+			'data-heat-warning',
+			'true',
+		);
 		expect(
 			screen
 				.getByRole('heading', { name: 'Pond' })

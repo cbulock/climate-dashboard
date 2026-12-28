@@ -19,11 +19,9 @@ vi.mock('./hooks/useToasts', () => ({
 test('renders the dashboard shell labels', () => {
 	render(<App />);
 
+	expect(screen.getByRole('heading', { name: 'Outside' })).toBeInTheDocument();
 	expect(
-		screen.getByRole('heading', { name: 'Outdoor Climate' }),
-	).toBeInTheDocument();
-	expect(
-		screen.getByRole('heading', { name: 'Main Floor Climate' }),
+		screen.getByRole('heading', { name: 'Main floor' }),
 	).toBeInTheDocument();
 	expect(screen.getByRole('heading', { name: 'Wind' })).toBeInTheDocument();
 	expect(screen.queryByText('MPH')).not.toBeInTheDocument();
