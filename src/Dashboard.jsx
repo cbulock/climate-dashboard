@@ -1,3 +1,5 @@
+import { useMemo } from 'react';
+import PropTypes from 'prop-types';
 import styled, { css } from 'styled-components';
 
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -8,6 +10,7 @@ import useHassState from './hooks/useHassState';
 import useHassHistory from './hooks/useHassHistory';
 import { isHotTubEnabled } from './lib/env';
 import { smoothHistoryPoints } from './lib/history';
+import { HISTORY_ENTITY_IDS, reading } from './lib/sensors';
 
 import Levels from './components/Levels';
 import SecondaryMetrics from './components/SecondaryMetrics';
@@ -15,22 +18,62 @@ import Wind from './components/Wind';
 import Sparkline from './components/ui/Sparkline';
 import {
 	AccentBadge,
-	AutoFitHeroValue,
-	MetricRow,
+	HiddenText,
+	Warning,
 	Panel,
 	PanelInner,
 	PanelTitle,
-	SubtleText,
 } from './components/ui/PanelPrimitives';
 
-const HISTORY_ENTITY_IDS = [
-	'sensor.pond_temp',
-	'sensor.uv_index',
-	'sensor.outdoor_temp',
-	'sensor.main_floor_temp',
-	'sensor.wind_avg',
-];
-const TEMPERATURE_SMOOTHING_WINDOW = 15;
+const Shell = styled.div`
+	display: flex;
+	flex-direction: column;
+	height: 100vh;
+	height: 100dvh;
+`;
+
+const Status = styled.div`
+	&:not(:empty) {
+		background: #382c19;
+		color: #ffdf96;
+		padding: 0.45rem 0.8rem;
+		text-align: center;
+		font-size: 0.88rem;
+		font-weight: 700;
+	}
+`;
+
+const Main = styled.main`
+	display: grid;
+	flex: 1;
+	min-height: 0;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-template-areas:
+		'Outdoors Outdoors' 'Indoors Indoors' 'Levels Wind'
+		${({ $showHotTub }) =>
+			$showHotTub && "'HotTub HotTub'"} 'Secondary Secondary';
+	grid-template-rows:
+		repeat(2, minmax(10.5rem, 1fr)) minmax(16rem, 1.5fr)
+		${({ $showHotTub }) => $showHotTub && '4.75rem'} minmax(7rem, 0.55fr);
+	gap: 0.7rem;
+	padding: 0.7rem;
+
+	@media (min-width: 48rem) and (orientation: landscape) {
+		grid-template-areas:
+			'Outdoors Indoors' 'Levels Wind'
+			${({ $showHotTub }) =>
+				$showHotTub ? "'HotTub Secondary'" : "'Secondary Secondary'"};
+		grid-template-rows: minmax(10.5rem, 1fr) minmax(16rem, 1.25fr) minmax(
+				7rem,
+				0.52fr
+			);
+	}
+	@media (max-width: 28rem), (max-height: 42rem) {
+		padding: 0.45rem;
+		gap: 0.45rem;
+	}
+`;
+
 const heatWarningGlow = css`
 	border-color: rgba(248, 113, 113, 0.72);
 	box-shadow:
@@ -38,65 +81,11 @@ const heatWarningGlow = css`
 		0 0 14px rgba(248, 113, 113, 0.3);
 `;
 
-const HumidityBadge = styled(AccentBadge)`
-	font-size: 1.5rem;
-	font-weight: 700;
-	padding: 0.5rem 0.9rem;
-`;
-
-const HumidityIcon = styled(FontAwesomeIcon)`
-	font-size: 1.2rem;
-	color: var(--accent-cyan);
-`;
-
-const LargerIcon = styled(FontAwesomeIcon)`
-	font-size: 1.15rem;
-	color: var(--accent-amber);
-`;
-
-const Main = styled.main`
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	grid-template-areas: ${({ $showHotTub }) =>
-		$showHotTub
-			? "'Outdoors Outdoors' 'Indoors Indoors' 'Levels Wind' 'HotTub HotTub' 'Secondary Secondary'"
-			: "'Outdoors Outdoors' 'Indoors Indoors' 'Levels Wind' 'Secondary Secondary'"};
-	grid-template-rows: ${({ $showHotTub }) =>
-		$showHotTub
-			? 'minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(7rem, 0.55fr)'
-			: 'minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr) minmax(7rem, 0.55fr)'};
-	gap: 0.7rem;
-	width: 100%;
-	min-height: 100dvh;
-	margin: 0 auto;
-	padding: 0.7rem;
-	overflow: hidden;
-`;
-
 const ClimatePanel = styled(Panel)`
-	min-height: 0;
+	grid-area: ${({ $area }) => $area};
 	${({ $isHeatWarning }) => $isHeatWarning && heatWarningGlow}
 `;
 
-const Outdoors = styled(ClimatePanel).attrs({
-	role: 'region',
-	'aria-labelledby': 'outdoor-climate-heading',
-})`
-	grid-area: Outdoors;
-`;
-const IndoorPanel = styled(ClimatePanel).attrs({
-	role: 'region',
-	'aria-labelledby': 'indoor-climate-heading',
-})`
-	grid-area: Indoors;
-`;
-const HotTub = styled(Panel).attrs({
-	role: 'region',
-	'aria-labelledby': 'hot-tub-heading',
-})`
-	grid-area: HotTub;
-	min-height: 0;
-`;
 const ClimateHeader = styled.div`
 	display: flex;
 	align-items: flex-start;
@@ -106,132 +95,184 @@ const ClimateHeader = styled.div`
 const ClimateMeta = styled.div`
 	display: flex;
 	flex-direction: column;
-	gap: 0.4rem;
+	gap: 0.25rem;
 `;
-const HeroMetric = styled(AutoFitHeroValue)`
-	position: relative;
-	z-index: 1;
-	margin: auto 0;
+const Details = styled.div`
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.15rem 0.75rem;
+`;
+const HistoryLabel = styled.span`
+	font-size: 0.75rem;
+	color: var(--text-muted);
+	font-weight: 600;
+`;
+const HumidityBadge = styled(AccentBadge)`
+	font-size: 1.5rem;
+	font-weight: 700;
+	padding: 0.5rem 0.9rem;
+	@media (max-width: 24rem) {
+		font-size: 1.2rem;
+		padding: 0.4rem 0.65rem;
+	}
+`;
+const HumidityIcon = styled(FontAwesomeIcon)`
+	font-size: 1.2rem;
+	color: var(--accent-cyan);
 `;
 const TrendFrame = styled.div`
 	position: relative;
-	display: flex;
+	display: grid;
+	place-items: center;
 	flex: 1;
 	min-height: 0;
-	overflow: visible;
+	container-type: size;
 `;
-const ClimateSparkline = styled(Sparkline)`
-	z-index: 0;
-	inset: 0 auto 0 -1rem;
-	width: calc(100% + 2rem + 2px);
-	height: 100%;
-`;
-const HotTubTemp = styled.div`
-	display: flex;
-	align-items: center;
-	gap: var(--space-sm);
-	font-size: clamp(2.6rem, 10vw, 4rem);
+const HeroMetric = styled.div`
+	position: relative;
+	font-size: min(23vw, 13vh);
+	@supports (font-size: 1cqb) {
+		font-size: min(94cqb, 43cqi, 20rem);
+	}
 	font-weight: 900;
 	line-height: 1;
-	letter-spacing: -0.05em;
+	letter-spacing: -0.06em;
+`;
+const ClimateSparkline = styled(Sparkline)`
+	inset: 0 auto 0 -1rem;
+	width: calc(100% + 2rem);
+`;
+const HotTub = styled(Panel)`
+	grid-area: HotTub;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 0 1.5rem;
+	background: linear-gradient(
+		110deg,
+		rgba(251, 191, 36, 0.09),
+		rgba(255, 255, 255, 0.03)
+	);
+	.hot-tub-icon {
+		color: var(--accent-amber);
+		margin-right: 0.6rem;
+	}
+	strong {
+		font-size: clamp(2rem, 6vw, 3rem);
+		letter-spacing: -0.05em;
+	}
 `;
 
+const Climate = ({ area, title, temperature, humidity, threshold, points }) => {
+	const trend = useMemo(() => smoothHistoryPoints(points, 15), [points]);
+	const warning = temperature > threshold;
+	const heading = `${area}-heading`;
+	return (
+		<ClimatePanel
+			$area={area}
+			aria-labelledby={heading}
+			$isHeatWarning={warning}
+			data-heat-warning={warning}
+		>
+			<PanelInner>
+				<ClimateHeader>
+					<ClimateMeta>
+						<PanelTitle id={heading}>{title}</PanelTitle>
+						<Details>
+							{trend.length > 1 && <HistoryLabel>24h trend</HistoryLabel>}
+							{warning && <Warning>High temperature</Warning>}
+						</Details>
+					</ClimateMeta>
+					<HumidityBadge>
+						<HiddenText>Humidity </HiddenText>
+						{Number.isFinite(humidity) && <HumidityIcon icon={faDroplet} />}
+						{reading(humidity, '%')}
+					</HumidityBadge>
+				</ClimateHeader>
+				<TrendFrame>
+					<ClimateSparkline
+						points={trend}
+						color={
+							area === 'Outdoors' ? 'var(--accent-cyan)' : 'var(--accent-amber)'
+						}
+						opacity={0.23}
+					/>
+					<HeroMetric>{reading(temperature, '°')}</HeroMetric>
+				</TrendFrame>
+			</PanelInner>
+		</ClimatePanel>
+	);
+};
+
+Climate.propTypes = {
+	area: PropTypes.string.isRequired,
+	title: PropTypes.string.isRequired,
+	temperature: PropTypes.number,
+	humidity: PropTypes.number,
+	threshold: PropTypes.number.isRequired,
+	points: PropTypes.arrayOf(
+		PropTypes.shape({ timestamp: PropTypes.number, value: PropTypes.number }),
+	),
+};
+
+Climate.defaultProps = { temperature: null, humidity: null, points: undefined };
+
+const statusText = {
+	connecting: 'Connecting to Home Assistant…',
+	offline: 'Offline · Reconnecting…',
+	auth: 'Home Assistant authentication failed',
+};
+
 const Dashboard = () => {
-	useSubscribe();
+	const status = useSubscribe();
 	const showHotTub = isHotTubEnabled();
 	const history = useHassHistory(HISTORY_ENTITY_IDS);
-	const outdoorHistory = smoothHistoryPoints(
-		history['sensor.outdoor_temp'],
-		TEMPERATURE_SMOOTHING_WINDOW,
-	);
-	const indoorHistory = smoothHistoryPoints(
-		history['sensor.main_floor_temp'],
-		TEMPERATURE_SMOOTHING_WINDOW,
-	);
-
-	const outdoorTemp = useHassState('sensor.outdoor_temp');
-	const outdoorTempRaw = useHassState('sensor.outdoor_temp', false);
-	const indoorTemp = useHassState('sensor.main_floor_temp');
-	const indoorTempRaw = useHassState('sensor.main_floor_temp', false);
+	const outdoor = useHassState('sensor.outdoor_temp', false);
+	const indoor = useHassState('sensor.main_floor_temp', false);
 	const outdoorHumidity = useHassState('sensor.outdoor_humidity');
 	const indoorHumidity = useHassState('sensor.main_floor_humidity');
-
 	const hotTubTemp = useHassState('sensor.hot_tub_temp');
 
 	return (
-		<Main $showHotTub={showHotTub}>
-			<Outdoors
-				$isHeatWarning={outdoorTempRaw > 100}
-				data-heat-warning={outdoorTempRaw > 100 ? 'true' : 'false'}
-			>
-				<PanelInner>
-					<ClimateHeader>
-						<ClimateMeta>
-							<PanelTitle id="outdoor-climate-heading">
-								Outdoor Climate
-							</PanelTitle>
-						</ClimateMeta>
-						<HumidityBadge>
-							<HumidityIcon icon={faDroplet} />
-							{outdoorHumidity}%
-						</HumidityBadge>
-					</ClimateHeader>
-					<TrendFrame>
-						<ClimateSparkline
-							points={outdoorHistory}
-							color="var(--accent-cyan)"
-							opacity={0.24}
-						/>
-						<HeroMetric maxFontSize={320} minFontSize={96}>
-							{outdoorTemp}°
-						</HeroMetric>
-					</TrendFrame>
-				</PanelInner>
-			</Outdoors>
-			<IndoorPanel
-				$isHeatWarning={indoorTempRaw > 80}
-				data-heat-warning={indoorTempRaw > 80 ? 'true' : 'false'}
-			>
-				<PanelInner>
-					<ClimateHeader>
-						<ClimateMeta>
-							<PanelTitle id="indoor-climate-heading">
-								Main Floor Climate
-							</PanelTitle>
-						</ClimateMeta>
-						<HumidityBadge>
-							<HumidityIcon icon={faDroplet} />
-							{indoorHumidity}%
-						</HumidityBadge>
-					</ClimateHeader>
-					<TrendFrame>
-						<ClimateSparkline
-							points={indoorHistory}
-							color="var(--accent-amber)"
-							opacity={0.22}
-						/>
-						<HeroMetric maxFontSize={272} minFontSize={82}>
-							{indoorTemp}°
-						</HeroMetric>
-					</TrendFrame>
-				</PanelInner>
-			</IndoorPanel>
-			{showHotTub && (
-				<HotTub>
-					<PanelInner>
-						<PanelTitle id="hot-tub-heading">Hot tub</PanelTitle>
-						<MetricRow>
-							<LargerIcon icon={faHotTubPerson} />
-							<SubtleText>Feature-flagged temperature card</SubtleText>
-						</MetricRow>
-						<HotTubTemp>{hotTubTemp}°</HotTubTemp>
-					</PanelInner>
-				</HotTub>
-			)}
-			<Levels />
-			<Wind history={history['sensor.wind_avg']} />
-			<SecondaryMetrics history={history} />
-		</Main>
+		<Shell>
+			<Status role="status">
+				{statusText[status?.phase]}
+				{status?.lastUpdate &&
+					` · Last updated ${new Date(status.lastUpdate).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`}
+			</Status>
+			<Main $showHotTub={showHotTub}>
+				<HiddenText as="h1">Home climate</HiddenText>
+				<Climate
+					area="Outdoors"
+					title="Outdoor Climate"
+					temperature={outdoor}
+					humidity={outdoorHumidity}
+					threshold={100}
+					points={history['sensor.outdoor_temp']}
+				/>
+				<Climate
+					area="Indoors"
+					title="Main Floor Climate"
+					temperature={indoor}
+					humidity={indoorHumidity}
+					threshold={80}
+					points={history['sensor.main_floor_temp']}
+				/>
+				<Levels />
+				<Wind history={history['sensor.wind_avg']} />
+				{showHotTub && (
+					<HotTub aria-labelledby="hot-tub-heading">
+						<PanelTitle id="hot-tub-heading">
+							<FontAwesomeIcon className="hot-tub-icon" icon={faHotTubPerson} />
+							Hot tub
+						</PanelTitle>
+						<strong>{reading(hotTubTemp, '°')}</strong>
+					</HotTub>
+				)}
+				<SecondaryMetrics history={history} />
+			</Main>
+		</Shell>
 	);
 };
 

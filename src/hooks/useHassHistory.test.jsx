@@ -79,10 +79,10 @@ describe('useHassHistory', () => {
 			],
 			'sensor.uv_index': [{ timestamp: recentTimestamp * 1000, value: 4 }],
 		});
-		expect(history['sensor.outdoor_temp'][0].timestamp).toBeCloseTo(
-			Date.now() - 24 * 60 * 60 * 1000,
-			-2,
-		);
+		const [request] = connection.sendMessagePromise.mock.calls[0];
+		const start = Date.parse(request.start_time);
+		expect(Date.parse(request.end_time) - start).toBe(24 * 60 * 60 * 1000);
+		expect(history['sensor.outdoor_temp'][0].timestamp).toBe(start);
 	});
 
 	it('adds live points and refreshes history when the connection is ready again', async () => {
@@ -221,6 +221,29 @@ describe('useHassHistory', () => {
 				history['sensor.outdoor_temp'].filter((point) => point.value === 73),
 			).toHaveLength(1);
 		});
+	});
+
+	it('freezes the trend during an outage instead of extending stale values', async () => {
+		vi.useFakeTimers();
+		const { connection } = createConnection({
+			'sensor.outdoor_temp': [{ s: '70', lu: Date.now() / 1000 - 600 }],
+		});
+		const entities = { 'sensor.outdoor_temp': { state: '71' } };
+		const { rerender } = renderProbe({ connection, entities });
+		await act(async () => {
+			await Promise.resolve();
+		});
+		const before = screen.getByTestId('history').textContent;
+		expect(before).toContain('"value":71');
+		rerender(
+			<EntitiesContext.Provider value={{ connection: null, entities }}>
+				<HookProbe />
+			</EntitiesContext.Provider>,
+		);
+		act(() => {
+			vi.advanceTimersByTime(30 * 60 * 1000);
+		});
+		expect(screen.getByTestId('history').textContent).toBe(before);
 	});
 
 	it('carries a stable value across the rolling 24-hour boundary', async () => {

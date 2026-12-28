@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 
 import { EntitiesContext } from '../context/Entities';
+import { numericState } from '../lib/sensors';
 
 const HOUR_IN_MS = 60 * 60 * 1000;
 const PRUNE_INTERVAL_MS = 5 * 60 * 1000;
@@ -15,7 +16,7 @@ const normalizeHistory = (history, entityIds, cutoff) =>
 
 				(history?.[entityId] || []).forEach((state) => {
 					const timestamp = Number(state.lu ?? state.lc) * 1000;
-					const value = Number(state.s);
+					const value = numericState(state.s);
 
 					if (!Number.isFinite(timestamp) || !Number.isFinite(value)) {
 						return;
@@ -67,7 +68,7 @@ const mergeHistoryResponse = (
 					.forEach((point) => uniquePoints.set(point.timestamp, point));
 
 				const entity = entities[entityId];
-				const currentValue = Number(entity?.state);
+				const currentValue = numericState(entity?.state);
 				const currentTimestamp = Date.parse(
 					entity?.last_updated || entity?.last_changed,
 				);
@@ -91,14 +92,15 @@ const mergeHistoryResponse = (
 			.filter(([, points]) => points.length > 0),
 	);
 
-const appendLiveStates = (history, entities, entityIds, cutoff) => {
+const appendLiveStates = (history, entities, entityIds, cutoff, previous) => {
 	let changed = false;
 	const nextHistory = { ...history };
 
 	entityIds.forEach((entityId) => {
 		const entity = entities[entityId];
+		if (entity === previous?.[entityId]) return;
 		const timestamp = Date.parse(entity?.last_updated || entity?.last_changed);
-		const value = Number(entity?.state);
+		const value = numericState(entity?.state);
 
 		if (!Number.isFinite(timestamp) || !Number.isFinite(value)) return;
 		if (timestamp < cutoff) return;
@@ -146,7 +148,7 @@ const pruneHistory = (history, entities, entityIds, cutoff, now) => {
 			});
 		}
 
-		const currentValue = Number(entities[entityId]?.state);
+		const currentValue = numericState(entities[entityId]?.state);
 
 		if (Number.isFinite(currentValue) && uniquePoints.size > 0) {
 			uniquePoints.set(now, { timestamp: now, value: currentValue });
@@ -176,16 +178,11 @@ const pruneHistory = (history, entities, entityIds, cutoff, now) => {
 const useHassHistory = (entityIds, hours = 24) => {
 	const { connection, entities } = useContext(EntitiesContext);
 	const [history, setHistory] = useState({});
-	const entitiesRef = useRef(entities);
+	const entitiesRef = useRef();
 	const windowLength = hours * HOUR_IN_MS;
 
-	entitiesRef.current = entities;
-
 	useEffect(() => {
-		if (!connection) {
-			setHistory({});
-			return undefined;
-		}
+		if (!connection) return undefined;
 
 		let isActive = true;
 		let requestId = 0;
@@ -239,14 +236,17 @@ const useHassHistory = (entityIds, hours = 24) => {
 	}, [connection, entityIds, windowLength]);
 
 	useEffect(() => {
+		const previous = entitiesRef.current;
+		entitiesRef.current = entities;
 		const cutoff = Date.now() - windowLength;
 
 		setHistory((current) =>
-			appendLiveStates(current, entities, entityIds, cutoff),
+			appendLiveStates(current, entities, entityIds, cutoff, previous),
 		);
 	}, [entities, entityIds, windowLength]);
 
 	useEffect(() => {
+		if (!connection) return undefined;
 		const intervalId = setInterval(() => {
 			const now = Date.now();
 			const cutoff = now - windowLength;
@@ -256,7 +256,7 @@ const useHassHistory = (entityIds, hours = 24) => {
 		}, PRUNE_INTERVAL_MS);
 
 		return () => clearInterval(intervalId);
-	}, [entityIds, windowLength]);
+	}, [connection, entityIds, windowLength]);
 
 	return history;
 };

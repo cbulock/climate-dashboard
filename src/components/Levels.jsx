@@ -4,6 +4,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faDroplet } from '@fortawesome/free-solid-svg-icons';
 
 import useHassState from '../hooks/useHassState';
+import { reading } from '../lib/sensors';
 import { Panel, PanelInner, PanelTitle } from './ui/PanelPrimitives';
 
 const Wrapper = styled(Panel).attrs({
@@ -11,14 +12,16 @@ const Wrapper = styled(Panel).attrs({
 	'aria-labelledby': 'levels-heading',
 })`
 	grid-area: Levels;
+	container-type: inline-size;
 `;
 
 const Level = styled.div`
 	display: grid;
-	grid-template-columns: minmax(2.5rem, 3rem) minmax(0, 1fr) auto;
+	grid-template-columns: minmax(2rem, 3rem) 1fr auto;
 	align-items: center;
-	gap: 0.85rem;
-	padding: 0.85rem 0.9rem;
+	flex: 1;
+	gap: 0.5rem;
+	padding: 0.35rem 0.65rem;
 	border-radius: var(--radius-lg);
 	background: rgba(255, 255, 255, 0.04);
 	border: 1px solid rgba(255, 255, 255, 0.06);
@@ -33,29 +36,35 @@ const LevelsList = styled.div`
 
 const LevelItem = styled.div`
 	margin: 0;
-	font-size: 1.05rem;
+	font-size: 1.25rem;
+	@supports (font-size: 1cqi) {
+		font-size: clamp(1rem, 8cqi, 1.8rem);
+	}
 `;
 
 const Label = styled(LevelItem)`
 	display: grid;
 	place-items: center;
-	min-height: 2.75rem;
+	min-height: 2.5rem;
 	border-radius: 0.95rem;
 	font-weight: 900;
 	color: var(--bg-base);
 	background: linear-gradient(135deg, #f8fafc, #cbd5e1);
 	min-width: 2rem;
-	min-height: 2rem;
-	padding: 0 0.45rem;
+	padding: 0 0.25rem;
 `;
 const Temp = styled(LevelItem)`
-	font-weight: 700;
+	font-weight: 800;
 	color: var(--text-primary);
 `;
 const Humidity = styled(LevelItem)`
 	display: inline-flex;
 	align-items: center;
-	gap: 0.35rem;
+	gap: 0.2rem;
+	font-size: 1.05rem;
+	@supports (font-size: 1cqi) {
+		font-size: clamp(1rem, 6.75cqi, 1.5rem);
+	}
 	justify-self: end;
 	color: var(--text-secondary);
 `;
@@ -63,6 +72,31 @@ const Humidity = styled(LevelItem)`
 const HumidityIcon = styled(FontAwesomeIcon)`
 	font-size: 0.8rem;
 	color: var(--accent-cyan);
+`;
+
+const Inner = styled(PanelInner)`
+	@media (max-width: 32rem) {
+		padding: 0.75rem;
+		${Level} {
+			grid-template-columns: auto 1fr;
+			gap: 0 0.25rem;
+			padding: 0.2rem 0.45rem;
+		}
+		${Label} {
+			grid-row: span 2;
+		}
+		${Temp}, ${Humidity} {
+			justify-self: end;
+		}
+		${Temp} {
+			font-size: 1.25rem;
+			align-self: end;
+		}
+		${Humidity} {
+			font-size: 0.9rem;
+			align-self: start;
+		}
+	}
 `;
 
 const Levels = () => {
@@ -75,37 +109,43 @@ const Levels = () => {
 
 	return (
 		<Wrapper>
-			<PanelInner>
+			<Inner>
 				<div>
 					<PanelTitle id="levels-heading">Home levels</PanelTitle>
 				</div>
 				<LevelsList>
 					<Level>
 						<Label>2</Label>
-						<Temp>{upstairsTemp}°</Temp>
+						<Temp>{reading(upstairsTemp, '°')}</Temp>
 						<Humidity>
-							<HumidityIcon icon={faDroplet} />
-							{upstairsHumidity}%
+							{Number.isFinite(upstairsHumidity) && (
+								<HumidityIcon icon={faDroplet} />
+							)}
+							{reading(upstairsHumidity, '%')}
 						</Humidity>
 					</Level>
 					<Level>
 						<Label>1</Label>
-						<Temp>{mainFloorTemp}°</Temp>
+						<Temp>{reading(mainFloorTemp, '°')}</Temp>
 						<Humidity>
-							<HumidityIcon icon={faDroplet} />
-							{mainFloorHumidity}%
+							{Number.isFinite(mainFloorHumidity) && (
+								<HumidityIcon icon={faDroplet} />
+							)}
+							{reading(mainFloorHumidity, '%')}
 						</Humidity>
 					</Level>
 					<Level>
 						<Label>B</Label>
-						<Temp>{basementTemp}°</Temp>
+						<Temp>{reading(basementTemp, '°')}</Temp>
 						<Humidity>
-							<HumidityIcon icon={faDroplet} />
-							{basementHumidity}%
+							{Number.isFinite(basementHumidity) && (
+								<HumidityIcon icon={faDroplet} />
+							)}
+							{reading(basementHumidity, '%')}
 						</Humidity>
 					</Level>
 				</LevelsList>
-			</PanelInner>
+			</Inner>
 		</Wrapper>
 	);
 };

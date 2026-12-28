@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { memo, useId } from 'react';
 
 import PropTypes from 'prop-types';
 import styled from 'styled-components';
@@ -170,4 +170,4 @@ Sparkline.defaultProps = {
 	points: undefined,
 };
 
-export default Sparkline;
+export default memo(Sparkline);

@@ -1,6 +1,13 @@
 import { createGlobalStyle } from 'styled-components';
 
 const GlobalStyle = createGlobalStyle`
+	@font-face {
+		font-family: 'Noto Sans';
+		src: url('/fonts/noto-sans-latin-wght-normal.woff2') format('woff2');
+		font-weight: 100 900;
+		font-display: swap;
+	}
+
 	:root {
 		--sans-serif-font: 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI',
 			'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans',
@@ -33,16 +40,18 @@ const GlobalStyle = createGlobalStyle`
 
 	body {
 		margin: 0;
+		min-height: 100vh;
 		min-height: 100dvh;
 		font-family: var(--sans-serif-font);
+		font-size-adjust: from-font;
 		background: var(--bg-base);
 		color: var(--text-primary);
 		-webkit-font-smoothing: antialiased;
 		-moz-osx-font-smoothing: grayscale;
-		overflow-x: hidden;
 	}
 
 	#root {
+		min-height: 100vh;
 		min-height: 100dvh;
 	}
 

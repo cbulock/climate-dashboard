@@ -31,10 +31,16 @@ npm test -- src/components/Dashboard.test.jsx
 ## Architecture
 
 - `src/App.jsx` composes the app shell, global styles, error boundary, entity provider, toast layer, and dashboard.
-- `src/hooks/useSubscribe.jsx` owns the Home Assistant websocket subscription and populates `EntitiesContext` with the latest entity map.
+- `src/hooks/useSubscribe.jsx` requests just the displayed sensors via `subscribe_entities`. `src/lib/sensors.js` lists the entity IDs and applies state changes. Add any new dashboard sensors there.
 - `src/hooks/useHassState.jsx` and `src/hooks/useToasts.jsx` are the main read APIs used by the UI.
 - `src/Dashboard.jsx`, `src/components/Levels.jsx`, `src/components/Wind.jsx`, and `src/components/Toasts.jsx` render the display using hard-coded Home Assistant entity IDs.
 - The pool panel has been removed from the UI. The hot tub panel remains implemented but is hidden unless `VITE_ENABLE_HOT_TUB` is enabled.
+
+## Display behavior
+
+The default panel layout and optional hot tub row both fit the 600×1024 tablet. Wider landscape displays show the two climate panels side by side. Short screens can scroll. The Latin variable font is self-hosted in `public/fonts/` (Fontsource Noto Sans 6.0.1, SIL OFL).
+
+An em dash means a reading is missing or unavailable. During outages the display keeps the last readings and freezes the 24-hour trends. The connection notice shows the last received update when available. Network failures retry with exponential backoff up to 30 seconds. An authentication failure requires correcting the credentials and reloading. The connection notice clears on a fresh sensor snapshot.
 
 ## Deployment
 

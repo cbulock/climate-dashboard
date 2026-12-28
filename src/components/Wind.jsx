@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import styled from 'styled-components';
 import PropTypes from 'prop-types';
 
@@ -5,10 +6,11 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCaretUp } from '@fortawesome/free-solid-svg-icons';
 
 import useHassState from '../hooks/useHassState';
+import { reading } from '../lib/sensors';
 import averageHistoryPoints from '../lib/history';
 import Sparkline from './ui/Sparkline';
 import {
-	AutoFitHeroValue,
+	HiddenText,
 	Panel,
 	PanelInner,
 	PanelTitle,
@@ -19,7 +21,6 @@ const Wrapper = styled(Panel).attrs({
 	'aria-labelledby': 'wind-heading',
 })`
 	grid-area: Wind;
-	min-height: 16rem;
 `;
 
 const CircleWrapper = styled.div`
@@ -27,8 +28,11 @@ const CircleWrapper = styled.div`
 	display: grid;
 	place-items: center;
 	margin: 0 auto;
-	width: 100%;
-	max-width: none;
+	width: min(100%, 30vh);
+	@supports (width: 1cqb) {
+		width: min(100cqi, 100cqb);
+	}
+	container-type: inline-size;
 	aspect-ratio: 1;
 	height: auto;
 `;
@@ -59,7 +63,7 @@ const CaretWrapper = styled.div`
 	top: 0;
 	left: 50%;
 	height: 100%;
-	transform: translate(-50%) rotate(${({ $direction }) => $direction}deg);
+	transform: translate(-50%) rotate(var(--direction));
 	transition: transform 1s;
 	z-index: 4;
 
@@ -78,7 +82,16 @@ const CenterReadout = styled.div`
 	z-index: 3;
 `;
 
-const Speed = styled(AutoFitHeroValue)`
+const Speed = styled.div`
+	display: grid;
+	place-items: center;
+	font-weight: 900;
+	letter-spacing: -0.06em;
+	line-height: 1;
+	font-size: 3rem;
+	@supports (font-size: 1cqi) {
+		font-size: min(28cqi, 7rem);
+	}
 	position: absolute;
 	top: 0;
 	left: 0;
@@ -154,7 +167,12 @@ const Direction4 = styled(DirectionTick)`
 `;
 
 const Caret = styled(FontAwesomeIcon)`
-	font-size: clamp(2rem, 4vw, 2.85rem);
+	font-size: 2rem;
+	@supports (font-size: 1cqi) {
+		font-size: clamp(1.4rem, 16cqi, 3.75rem);
+	}
+	transform: translateY(-16%);
+	filter: drop-shadow(0 0 5px rgba(34, 211, 238, 0.55));
 	color: var(--accent-cyan);
 `;
 
@@ -163,11 +181,13 @@ const DirectionLabel = styled.p`
 	display: grid;
 	place-items: center;
 	margin: 0;
-	min-width: clamp(2.15rem, 5.2vw, 2.7rem);
-	min-height: clamp(2.15rem, 5.2vw, 2.7rem);
-	padding: 0 0.45rem;
+	width: 14%;
+	height: 14%;
 	border-radius: 999px;
-	font-size: clamp(0.95rem, 2.2vw, 1.15rem);
+	font-size: 0.95rem;
+	@supports (font-size: 1cqi) {
+		font-size: clamp(0.7rem, 6cqi, 1.25rem);
+	}
 	font-weight: 800;
 	letter-spacing: 0.08em;
 	color: rgba(248, 250, 252, 0.82);
@@ -176,27 +196,28 @@ const DirectionLabel = styled.p`
 `;
 
 const North = styled(DirectionLabel)`
-	top: 0.55rem;
+	top: 7%;
 	left: 50%;
 	transform: translateX(-50%);
 `;
 const South = styled(DirectionLabel)`
-	bottom: 0.55rem;
+	bottom: 7%;
 	left: 50%;
 	transform: translateX(-50%);
 `;
 const East = styled(DirectionLabel)`
 	top: 50%;
-	right: 0.55rem;
+	right: 7%;
 	transform: translateY(-50%);
 `;
 const West = styled(DirectionLabel)`
 	top: 50%;
-	left: 0.55rem;
+	left: 7%;
 	transform: translateY(-50%);
 `;
 
 const WindBody = styled.div`
+	container-type: size;
 	display: flex;
 	justify-content: center;
 	flex: 1;
@@ -204,10 +225,26 @@ const WindBody = styled.div`
 	min-height: 0;
 `;
 
+const bearings = [
+	'North',
+	'Northeast',
+	'East',
+	'Southeast',
+	'South',
+	'Southwest',
+	'West',
+	'Northwest',
+];
+
 const Wind = ({ history }) => {
 	const speed = useHassState('sensor.wind_avg');
 	const direction = useHassState('sensor.wind_direction');
-	const averagedHistory = averageHistoryPoints(history, 15);
+	const hasDirection =
+		Number.isFinite(direction) && direction >= 0 && direction <= 360;
+	const averagedHistory = useMemo(
+		() => averageHistoryPoints(history, 15),
+		[history],
+	);
 
 	return (
 		<Wrapper>
@@ -217,10 +254,15 @@ const Wind = ({ history }) => {
 				</div>
 				<WindBody>
 					<CircleWrapper>
-						<North>N</North>
-						<South>S</South>
-						<East>E</East>
-						<West>W</West>
+						<HiddenText>
+							{hasDirection
+								? `Wind direction: ${bearings[Math.round(direction / 45) % 8]}, ${direction}°`
+								: 'Wind direction unavailable'}
+						</HiddenText>
+						<North aria-hidden="true">N</North>
+						<South aria-hidden="true">S</South>
+						<East aria-hidden="true">E</East>
+						<West aria-hidden="true">W</West>
 						<DialFace>
 							<Circle />
 							<DirectionTicks>
@@ -235,14 +277,14 @@ const Wind = ({ history }) => {
 								color="var(--accent-cyan)"
 								opacity={0.09}
 							/>
-							<CaretWrapper $direction={direction}>
-								<Caret icon={faCaretUp} />
-							</CaretWrapper>
+							{hasDirection && (
+								<CaretWrapper style={{ '--direction': `${direction}deg` }}>
+									<Caret icon={faCaretUp} />
+								</CaretWrapper>
+							)}
 							<CenterReadout>
-								<Speed maxFontSize={128} minFontSize={28} lineHeight={0.88}>
-									{speed}
-								</Speed>
-								<SpeedLabel>MPH</SpeedLabel>
+								<Speed>{reading(speed)}</Speed>
+								{Number.isFinite(speed) && <SpeedLabel>MPH</SpeedLabel>}
 							</CenterReadout>
 						</DialFace>
 					</CircleWrapper>

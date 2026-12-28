@@ -1,18 +1,15 @@
 import { useContext } from 'react';
 
 import { EntitiesContext } from '../context/Entities';
-
-const isNumeric = (value) =>
-	!Number.isNaN(parseFloat(value)) && Number.isFinite(value);
+import { numericState } from '../lib/sensors';
 
 const useHassState = (entity, roundNumeric = true) => {
 	const { entities } = useContext(EntitiesContext);
 	const state = entities[entity]?.state;
 
-	if (Number.isNaN(state)) return '?';
-	if (!isNumeric(Number(state))) return state;
-
-	return roundNumeric ? Math.round(state) : Number(state);
+	const number = numericState(state);
+	if (number === null) return entity.startsWith('sensor.') ? null : state;
+	return roundNumeric ? Math.round(number) : number;
 };
 
 export default useHassState;

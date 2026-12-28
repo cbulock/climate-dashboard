@@ -3,7 +3,8 @@ import styled from 'styled-components';
 
 import useHassState from '../hooks/useHassState';
 import getUvRisk from '../lib/uv';
-import { Panel, PanelInner } from './ui/PanelPrimitives';
+import { reading } from '../lib/sensors';
+import { Panel, PanelInner, Warning } from './ui/PanelPrimitives';
 import Sparkline from './ui/Sparkline';
 
 const UV_WARNING_STYLES = {
@@ -43,6 +44,9 @@ const HEAT_GLOW_STYLE = {
 		'inset 0 0 24px rgba(248, 113, 113, 0.12), 0 0 12px rgba(248, 113, 113, 0.28)',
 };
 
+const compactMetrics =
+	'(max-width: 30rem), (min-width: 48rem) and (max-width: 64rem) and (orientation: landscape)';
+
 const Wrapper = styled(Panel).attrs({
 	role: 'region',
 	'aria-label': 'Pond and UV',
@@ -70,6 +74,9 @@ const Metric = styled.div`
 	overflow: hidden;
 	min-width: 0;
 	padding: 0.7rem 0.85rem;
+	@media ${compactMetrics} {
+		padding: 0.4rem 0.5rem;
+	}
 	border: 1px solid rgba(255, 255, 255, 0.06);
 	border-radius: var(--radius-lg);
 	background: rgba(255, 255, 255, 0.035);
@@ -97,6 +104,14 @@ const MetricContent = styled.div`
 	justify-content: space-between;
 	gap: 0.5rem;
 	height: 100%;
+	@media ${compactMetrics} {
+		display: grid;
+		gap: 0;
+		grid-template-rows: auto 1fr;
+		${Warning} {
+			font-size: 0.65rem;
+		}
+	}
 `;
 
 const Label = styled.h2`
@@ -112,7 +127,7 @@ const LabelGroup = styled.div`
 	display: flex;
 	flex-direction: column;
 	align-items: flex-start;
-	gap: 0.35rem;
+	gap: 0.2rem;
 `;
 
 const UvWarning = styled.span`
@@ -120,7 +135,12 @@ const UvWarning = styled.span`
 	border: 1px solid ${({ $level }) => UV_WARNING_STYLES[$level].border};
 	border-radius: 999px;
 	background: ${({ $level }) => UV_WARNING_STYLES[$level].background};
-	font-size: 0.65rem;
+	font-size: 0.68rem;
+	@media ${compactMetrics} {
+		font-size: 0.625rem;
+		padding: 0.12rem 0.25rem;
+		letter-spacing: 0;
+	}
 	font-weight: 800;
 	line-height: 1;
 	text-transform: uppercase;
@@ -131,6 +151,10 @@ const UvWarning = styled.span`
 const Value = styled.div`
 	align-self: flex-end;
 	font-size: clamp(2.15rem, 7vw, 3.35rem);
+	justify-self: end;
+	@media ${compactMetrics} {
+		font-size: 1.65rem;
+	}
 	font-weight: 900;
 	line-height: 0.85;
 	letter-spacing: -0.05em;
@@ -146,7 +170,6 @@ const UvSparkline = styled(Sparkline)`
 `;
 
 const SecondaryMetrics = ({ history }) => {
-	const pondTemp = useHassState('sensor.pond_temp');
 	const pondTempRaw = useHassState('sensor.pond_temp', false);
 	const uvIndex = useHassState('sensor.uv_index');
 	const uvRisk = getUvRisk(uvIndex);
@@ -165,8 +188,11 @@ const SecondaryMetrics = ({ history }) => {
 							opacity={0.18}
 						/>
 						<MetricContent>
-							<Label>Pond</Label>
-							<Value>{pondTemp}°</Value>
+							<LabelGroup>
+								<Label>Pond</Label>
+								{pondTempRaw > 90 && <Warning>High temperature</Warning>}
+							</LabelGroup>
+							<Value>{reading(pondTempRaw, '°')}</Value>
 						</MetricContent>
 					</PondMetric>
 					<UvMetric
@@ -185,7 +211,7 @@ const SecondaryMetrics = ({ history }) => {
 									<UvWarning $level={uvRisk.level}>{uvRisk.label}</UvWarning>
 								)}
 							</LabelGroup>
-							<Value>{uvIndex}</Value>
+							<Value>{reading(uvIndex)}</Value>
 						</MetricContent>
 					</UvMetric>
 				</MetricGrid>

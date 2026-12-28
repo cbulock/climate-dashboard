@@ -26,7 +26,7 @@ test('renders the dashboard shell labels', () => {
 		screen.getByRole('heading', { name: 'Main Floor Climate' }),
 	).toBeInTheDocument();
 	expect(screen.getByRole('heading', { name: 'Wind' })).toBeInTheDocument();
-	expect(screen.getByText('MPH')).toBeInTheDocument();
+	expect(screen.queryByText('MPH')).not.toBeInTheDocument();
 	expect(
 		screen.queryByText('Temporarily hidden alert'),
 	).not.toBeInTheDocument();

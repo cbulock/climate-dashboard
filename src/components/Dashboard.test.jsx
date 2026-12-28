@@ -65,6 +65,7 @@ describe('Dashboard', () => {
 		).toEqual(['2', '1', 'B']);
 		expect(screen.getByRole('heading', { name: 'Wind' })).toBeInTheDocument();
 		expect(screen.getByText('MPH')).toBeInTheDocument();
+		expect(screen.getByText(/Wind direction: South, 180°/)).toBeInTheDocument();
 		expect(
 			screen.getByRole('region', { name: 'Pond and UV' }),
 		).toBeInTheDocument();
@@ -88,6 +89,31 @@ describe('Dashboard', () => {
 		expect(screen.getByText(/101/)).toBeInTheDocument();
 	});
 
+	it('hides missing units, warnings and direction instead of displaying invalid readings', () => {
+		renderWithEntities(<Dashboard />, {
+			entities: {
+				'sensor.outdoor_temp': { state: 'unknown' },
+				'sensor.wind_direction': { state: 'unavailable' },
+				'sensor.pond_temp': { state: '' },
+				'sensor.uv_index': { state: 'unavailable' },
+				'sensor.main_floor_temp': { state: '0' },
+			},
+		});
+		expect(screen.getAllByText('0°')).toHaveLength(2);
+		expect(
+			screen.queryByText(
+				/unknown|unavailable°|unavailable%|High temperature|MPH/,
+			),
+		).not.toBeInTheDocument();
+		expect(screen.getByText('Wind direction unavailable')).toBeInTheDocument();
+		expect(
+			screen.getByRole('region', { name: 'Pond and UV' }),
+		).toHaveTextContent('Pond—UV index—');
+		expect(
+			screen.getByRole('region', { name: 'Wind' }).querySelector('svg'),
+		).toBeNull();
+	});
+
 	it('marks temperature panels when raw values exceed heat thresholds', () => {
 		renderWithEntities(<Dashboard />, {
 			entities: {
@@ -98,6 +124,7 @@ describe('Dashboard', () => {
 			},
 		});
 
+		expect(screen.getAllByText('High temperature')).toHaveLength(3);
 		expect(
 			screen.getByRole('region', { name: 'Outdoor Climate' }),
 		).toHaveAttribute('data-heat-warning', 'true');
