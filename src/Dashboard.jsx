@@ -198,13 +198,13 @@ const CurrentPanel = styled(PanelInner)`
 	}
 	${HeroMetric} {
 		z-index: 1;
-		font-size: min(32vw, 17vh);
+		font-size: min(27vw, 14.5vh);
 		line-height: 0.75;
 		letter-spacing: -0.04em;
 		transform: translateY(-0.035em);
 		text-shadow: 0 2px 6px var(--bg-base);
 		@supports (font-size: 1cqb) {
-			font-size: min(128cqb, 38cqi, 18rem);
+			font-size: min(108cqb, 32cqi, 15rem);
 		}
 	}
 	@media (max-width: 32rem), (max-height: 48rem) {
