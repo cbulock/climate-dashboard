@@ -73,6 +73,46 @@ describe('averageHistoryPoints', () => {
 	});
 });
 describe('dashboard trends', () => {
+	it.each([
+		'sensor.outdoor_temp',
+		'sensor.main_floor_temp',
+		'sensor.pond_temp',
+		'sensor.uv_index',
+		'sensor.wind_avg',
+	])(
+		'softens short fluctuations in %s without changing endpoints or range',
+		(id) => {
+			const points = [2, 8, 2].map((value, i) => ({
+				timestamp: i * 15 * 60 * 1000,
+				value,
+			}));
+			const trend = dashboardTrends({ [id]: points }, DAY_MS, false)[id];
+			expect(trend).toMatchObject({ low: 2, high: 8 });
+			expect(trend.segments[0]).toEqual([
+				points[0],
+				{ timestamp: points[1].timestamp, value: 6 },
+				points[2],
+			]);
+			expect(points[1].value).toBe(8);
+		},
+	);
+
+	it('never smooths across gaps or widely spaced readings', () => {
+		const points = [1, 1, 1, null, 7, 7, 7, 4, 7].map((value, i) => ({
+			timestamp: [0, 1, 2, 3, 4, 5, 6, 60, 120][i] * 60 * 1000,
+			value,
+		}));
+		const id = 'sensor.pond_temp';
+		const trend = dashboardTrends({ [id]: points }, DAY_MS, false)[id];
+		expect(trend.segments).toEqual([points.slice(0, 3), points.slice(4)]);
+	});
+
+	it('leaves classic pond history unchanged', () => {
+		const peak = [1, 4, 1].map((value, timestamp) => ({ timestamp, value }));
+		const classic = dashboardTrends({ 'sensor.pond_temp': peak }, DAY_MS, true);
+		expect(classic['sensor.pond_temp'].segments).toEqual([peak]);
+	});
+
 	it('uses one temperature scale and the original extremes', () => {
 		const points = (values) =>
 			values.map((value, i) => ({ timestamp: (i * DAY_MS) / 2, value }));

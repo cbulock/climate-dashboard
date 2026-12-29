@@ -107,18 +107,40 @@ const windAverages = (run) => {
 	return [run[0], ...averaged.slice(1, -1), run[run.length - 1]];
 };
 
+// Limit smoothing to nearby readings in the same uninterrupted stretch.
+// Keep both ends anchored, including the most recent reading.
+const smoothTrend = (run) => {
+	const radius = 20 * MINUTE_IN_MS;
+	const neighbors = 4;
+	return run.map((point, index) => {
+		if (index === 0 || index === run.length - 1) return point;
+
+		let weightedDelta = 0;
+		let weightSum = 0;
+		const start = Math.max(0, index - neighbors);
+		const end = Math.min(run.length - 1, index + neighbors);
+		for (let i = start; i <= end; i += 1) {
+			const distance = Math.abs(run[i].timestamp - point.timestamp);
+			const weight = Math.max(0, radius - distance);
+			weightedDelta += (run[i].value - point.value) * weight;
+			weightSum += weight;
+		}
+		return { ...point, value: point.value + weightedDelta / weightSum };
+	});
+};
+
 export const dashboardTrends = (history, end, classic) => {
 	const trends = Object.fromEntries(
 		Object.entries(history).map(([id, points]) => {
-			let transform;
-			if (id === 'sensor.wind_avg') transform = windAverages;
-			if (
-				classic &&
-				['sensor.outdoor_temp', 'sensor.main_floor_temp'].includes(id)
-			) {
-				transform = (run) => smoothHistoryPoints(run, 15);
-			}
-			return [id, createTrend(points, end, transform)];
+			const trend = createTrend(points, end, (run) => {
+				const samples = id === 'sensor.wind_avg' ? windAverages(run) : run;
+				if (!classic) return smoothTrend(samples);
+				if (['sensor.outdoor_temp', 'sensor.main_floor_temp'].includes(id)) {
+					return smoothHistoryPoints(samples, 15);
+				}
+				return samples;
+			});
+			return [id, trend];
 		}),
 	);
 	if (!classic) {
