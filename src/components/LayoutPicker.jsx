@@ -36,6 +36,9 @@ const Picker = styled.div`
 	border-radius: 50%;
 	color: var(--text-secondary);
 	font-size: 1.1rem;
+	[data-layout='updated'] & {
+		margin: -10px 0;
+	}
 	&:focus-within,
 	&:hover {
 		background: #ffffff18;

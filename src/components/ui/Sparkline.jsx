@@ -27,7 +27,6 @@ export const trendType = PropTypes.shape({
 	high: PropTypes.number.isRequired,
 	span: PropTypes.number.isRequired,
 	partial: PropTypes.bool.isRequired,
-	hasEndpoint: PropTypes.bool.isRequired,
 });
 
 const createSmoothPath = (points) => {
@@ -99,14 +98,12 @@ const Sparkline = ({
 		const path = createSmoothPath(normalized);
 		const last = normalized[normalized.length - 1];
 		return {
-			last,
 			path,
 			area: `${path} L ${last.x},110 L ${normalized[0].x},110 Z`,
 		};
 	});
 	const linePath = paths.map((p) => p.path).join(' ');
 	const areaPath = paths.map((p) => p.area).join(' ');
-	const { last } = paths[paths.length - 1];
 	return (
 		<Svg
 			className={className}
@@ -140,16 +137,6 @@ const Sparkline = ({
 				strokeLinejoin="round"
 				vectorEffect="non-scaling-stroke"
 			/>
-			{highlight && trend.hasEndpoint && (
-				<path
-					d={`M ${last.x},${last.y} l 0.001,0`}
-					fill="none"
-					stroke={color}
-					strokeWidth="8"
-					strokeLinecap="round"
-					vectorEffect="non-scaling-stroke"
-				/>
-			)}
 		</Svg>
 	);
 };

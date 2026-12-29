@@ -38,7 +38,7 @@ npm test -- src/components/Dashboard.test.jsx
 
 ## Display behavior
 
-The updated layout is the default. Tap the sliders icon beside outdoor humidity and choose **Classic layout** to restore the previous design. Choose **Updated layout** to switch back. The choice is saved in the current browser. If storage is blocked, it lasts until reload. Switching layouts keeps the Home Assistant connection and history in place.
+The updated layout is the default. Tap the sliders icon beside **Outside** and choose **Classic layout** to restore the previous design. In Classic, tap the sliders beside outdoor humidity and choose **Updated layout** to switch back. The choice is saved in the current browser. If storage is blocked, it lasts until reload. Switching layouts keeps the Home Assistant connection and history in place.
 
 The updated display shows low and high temperatures from the original readings. The outdoor and main floor graphs use the same vertical scale. All five graphs cover the last 24 hours and leave known gaps blank. “Partial” means the displayed range only covers available readings. With too little history to draw a line, the current reading remains visible.
 

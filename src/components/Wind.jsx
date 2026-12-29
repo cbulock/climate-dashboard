@@ -250,12 +250,14 @@ const UpdatedInner = styled(PanelInner)`
 		font-size: clamp(1.05rem, 3.7vw, 1.45rem);
 	}
 	${WindSparkline} {
-		inset: auto auto 20% 28%;
-		width: 44%;
-		height: 7%;
+		inset: 33% 0 auto;
+		height: 34%;
+		opacity: 0.55;
 	}
-	${CenterReadout} {
-		top: 46%;
+	${CenterReadout}, ${DirectionLabel} {
+		text-shadow:
+			0 0 4px var(--bg-base),
+			0 2px 6px var(--bg-base);
 	}
 	${SpeedLabel} {
 		font-size: clamp(0.7rem, 6cqi, 1rem);

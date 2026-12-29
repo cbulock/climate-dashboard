@@ -87,7 +87,6 @@ export const createTrend = (points, end, transform = (values) => values) => {
 		high = Math.max(high, value);
 		run.push({ timestamp: Math.max(timestamp, start), value });
 	});
-	const hasEndpoint = run.length > 1;
 	flush();
 	const partial =
 		segments.length !== 1 || segments[0][0].timestamp > start || hasGap;
@@ -99,7 +98,6 @@ export const createTrend = (points, end, transform = (values) => values) => {
 		low,
 		high,
 		partial,
-		hasEndpoint,
 		span: high - low,
 	};
 };

@@ -161,11 +161,7 @@ const Value = styled.div`
 	color: var(--text-primary);
 `;
 
-const PondSparkline = styled(Sparkline)`
-	z-index: 0;
-`;
-
-const UvSparkline = styled(Sparkline)`
+const MetricSparkline = styled(Sparkline)`
 	z-index: 0;
 `;
 
@@ -183,21 +179,19 @@ const UpdatedWrapper = styled(Wrapper)`
 		padding: 0.65rem 1.1rem 0.5rem;
 		border-radius: var(--radius-xl);
 		background: linear-gradient(180deg, #162337, #0e1b2c);
-		display: grid;
-		grid-template-rows: 1fr 22%;
-		grid-template-columns: minmax(0, 1fr);
-		row-gap: 0.25rem;
 	}
 	${Metric}[data-heat-warning=true],${Metric}[data-uv-risk="very-high"] {
 		background: #231e2a;
 	}
 	${MetricContent} {
-		grid-row: 1;
 		display: grid;
 		grid-template-columns: auto 1fr;
 		grid-template-rows: auto 1fr;
 		align-items: center;
 		gap: 0 0.9rem;
+		text-shadow:
+			0 0 4px var(--bg-base),
+			0 2px 6px var(--bg-base);
 	}
 	${LabelGroup} {
 		display: contents;
@@ -225,10 +219,10 @@ const UpdatedWrapper = styled(Wrapper)`
 		background: none;
 		border: none;
 	}
-	${PondSparkline},${UvSparkline} {
-		position: relative;
-		grid-row: 2;
-		grid-column: 1;
+	${MetricSparkline} {
+		inset: auto 0 0;
+		height: 58%;
+		opacity: 0.65;
 	}
 	@media (max-width: 32rem), (max-height: 48rem) {
 		${Metric} {
@@ -264,7 +258,7 @@ const SecondaryMetrics = ({ trends, classic }) => {
 						$isHeatWarning={pondTempRaw > 90}
 						data-heat-warning={pondTempRaw > 90 ? 'true' : 'false'}
 					>
-						<PondSparkline
+						<MetricSparkline
 							highlight={!classic}
 							trend={trends['sensor.pond_temp']}
 							color="var(--accent-cyan)"
@@ -286,7 +280,7 @@ const SecondaryMetrics = ({ trends, classic }) => {
 						$riskLevel={uvRisk?.level}
 						data-uv-risk={uvRisk?.level || 'normal'}
 					>
-						<UvSparkline
+						<MetricSparkline
 							highlight={!classic}
 							trend={trends['sensor.uv_index']}
 							color="var(--accent-amber)"

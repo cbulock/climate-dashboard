@@ -171,10 +171,11 @@ const HotTub = styled(Panel)`
 `;
 
 const CurrentPanel = styled(PanelInner)`
+	--panel-gutter: 1.25rem;
 	display: grid;
 	grid-template-rows: auto minmax(0, 1fr) 3.25rem;
 	gap: 0.25rem;
-	padding: 1rem 1.25rem 0.8rem;
+	padding: 1rem var(--panel-gutter) 0.8rem;
 	${ClimateHeader} {
 		align-items: center;
 		gap: 0.45rem;
@@ -184,6 +185,7 @@ const CurrentPanel = styled(PanelInner)`
 		font-size: clamp(1.2rem, 4.2vw, 1.75rem);
 	}
 	${HumidityBadge} {
+		margin-left: auto;
 		padding: 0;
 		border: 0;
 		background: none;
@@ -206,7 +208,8 @@ const CurrentPanel = styled(PanelInner)`
 		}
 	}
 	@media (max-width: 32rem), (max-height: 48rem) {
-		padding: 0.65rem 0.8rem;
+		--panel-gutter: 0.8rem;
+		padding: 0.65rem var(--panel-gutter);
 		grid-template-rows: auto minmax(0, 1fr) 2.2rem;
 		${PanelTitle} {
 			font-size: 1.1rem;
@@ -235,22 +238,18 @@ const HeaderTools = styled.div`
 	gap: 0.55rem;
 	margin-left: auto;
 `;
-const HistoryRow = styled.div`
-	display: flex;
-	align-items: center;
-	gap: 1.2rem;
+const TemperatureRange = styled.div`
+	align-self: center;
+	text-align: center;
 	color: var(--text-secondary);
 	font-size: clamp(0.85rem, 3.1vw, 1.2rem);
 	font-weight: 700;
-	@media (max-width: 32rem) {
-		gap: 0.65rem;
-	}
 `;
-const Graph = styled.div`
-	position: relative;
-	flex: 1;
-	height: 100%;
-	margin-right: 0.35rem;
+const TemperatureTrend = styled(Sparkline)`
+	inset: auto auto -0.75rem calc(-1 * var(--panel-gutter));
+	width: calc(100% + 2 * var(--panel-gutter));
+	height: 82%;
+	opacity: 0.72;
 `;
 const Climate = ({
 	area,
@@ -291,6 +290,7 @@ const Climate = ({
 						<PanelTitle id={heading}>
 							{area === 'Outdoors' ? 'Outside' : 'Main floor'}
 						</PanelTitle>
+						{children}
 						{warning && (
 							<Warning>
 								{Math.round(temperature) === threshold
@@ -298,27 +298,18 @@ const Climate = ({
 									: 'High temperature'}
 							</Warning>
 						)}
-						<HeaderTools>
-							{humidityDisplay}
-							{children}
-						</HeaderTools>
+						{humidityDisplay}
 					</ClimateHeader>
 					<TrendFrame>
+						<TemperatureTrend trend={trend} highlight color={color} />
 						<HeroMetric>{reading(temperature, '°')}</HeroMetric>
 					</TrendFrame>
-					<HistoryRow>
-						{trend?.segments.length > 0 && (
-							<>
-								<span>
-									{trend.partial ? 'Partial' : '24h'} · {rangeValue(trend.low)}–
-									{rangeValue(trend.high)}°
-								</span>
-								<Graph>
-									<Sparkline trend={trend} highlight color={color} />
-								</Graph>
-							</>
-						)}
-					</HistoryRow>
+					{trend?.segments.length > 0 && (
+						<TemperatureRange>
+							{trend.partial ? 'Partial' : '24h'} · {rangeValue(trend.low)}–
+							{rangeValue(trend.high)}°
+						</TemperatureRange>
+					)}
 				</CurrentPanel>
 			</ClimatePanel>
 		);
