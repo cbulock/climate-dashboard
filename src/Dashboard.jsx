@@ -55,10 +55,14 @@ const Main = styled.main`
 		${({ $showHotTub }) =>
 			$showHotTub && "'HotTub HotTub'"} 'Secondary Secondary';
 	grid-template-rows:
-		repeat(2, minmax(10.5rem, 1fr)) minmax(16rem, 1.5fr)
+		repeat(2, minmax(10.5rem, var(--climate-row, 1fr))) minmax(16rem, 1.5fr)
 		${({ $showHotTub }) => $showHotTub && '4.75rem'} minmax(7rem, 0.55fr);
 	gap: 0.7rem;
 	padding: 0.7rem;
+
+	&[data-layout='updated'] {
+		--climate-row: 1.32fr;
+	}
 
 	@media (min-width: 48rem) and (orientation: landscape) {
 		grid-template-areas:
@@ -191,9 +195,14 @@ const CurrentPanel = styled(PanelInner)`
 		text-align: center;
 	}
 	${HeroMetric} {
-		font-size: min(23vw, 12vh);
+		z-index: 1;
+		font-size: min(32vw, 17vh);
+		line-height: 0.75;
+		letter-spacing: -0.04em;
+		transform: translateY(-0.035em);
+		text-shadow: 0 2px 6px var(--bg-base);
 		@supports (font-size: 1cqb) {
-			font-size: min(110cqb, 35cqi, 14rem);
+			font-size: min(128cqb, 38cqi, 18rem);
 		}
 	}
 	@media (max-width: 32rem), (max-height: 48rem) {
